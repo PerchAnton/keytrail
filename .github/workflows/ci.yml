@@ -118,6 +118,7 @@ jobs:
             artifacts/*.tgz
             artifacts/SHA256SUMS
             artifacts/consumers/react-portal/
+            artifacts/consumers/vanilla/results.json
           if-no-files-found: error
   macos:
     name: macOS 15 ARM / allocation ${{ matrix.round }} / package consumers
@@ -185,4 +186,5 @@ jobs:
             artifacts/*.tgz
             artifacts/SHA256SUMS
             artifacts/consumers/react-portal/
+            artifacts/consumers/vanilla/results.json
           if-no-files-found: error
