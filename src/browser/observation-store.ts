@@ -12,6 +12,10 @@ export type ObservationRequest = {
 /** Serialized once per journey. Keep the reader self-contained in the browser. */
 export function createObservationStore(requests: Record<'complete' | 'interaction', ObservationRequest>) {
   const store = new Map<number, Element[]>();
+  // Keep only the last discovery's ID hints between reads. DOM nodes are still
+  // resolved by the original locators and discarded after each observation.
+  const slotIds: string[][] = [];
+  let discoveryScope: 'complete' | 'interaction' | undefined;
   // Query resolution and the atomic callback are separate browser tasks. Any
   // intervening attribute/tree change invalidates the slot mapping. Queries
   // still run afresh: the observer alone cannot track CSS or focus selectors.
@@ -143,28 +147,30 @@ export function createObservationStore(requests: Record<'complete' | 'interactio
     register(nodes: Element[], slot: number, scope: 'complete' | 'interaction') {
       if (store.size === 0) {
         idObserver?.disconnect(); idObserver = undefined; idsChanged = false;
+        slotIds.length = 0; discoveryScope = scope;
       }
       store.set(slot, nodes);
       const request = requests[scope];
       const hint = nodes.every(node =>
         node !== document.documentElement && node.getRootNode() === document && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(node.id))
         ? nodes.map(node => node.id) : null;
+      if (hint) slotIds[slot] = hint;
       if (hint && !idObserver && !idsChanged) {
         idObserver = new MutationObserver(stopBatch);
         idObserver.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
       }
       return { count: nodes.length, state: finish(request), hint, fallback: false };
     },
-    registerBatch(nodes: Element[], slots: string[][], scope: 'complete' | 'interaction') {
-      const ids = [...new Set(slots.flat())];
+    registerBatch(nodes: Element[], scope: 'complete' | 'interaction') {
+      const ids = [...new Set(slotIds.flat())];
       const byId = new Map(nodes.map(node => [node.id, node]));
-      if (idsChanged || idObserver?.takeRecords().length || nodes.length !== ids.length ||
+      if (discoveryScope !== scope || idsChanged || idObserver?.takeRecords().length || nodes.length !== ids.length ||
           nodes.some(node => node === document.documentElement || node.getRootNode() !== document) ||
           !ids.every(id => byId.has(id))) {
         stopBatch();
         return { count: 0, state: null, hint: null, fallback: true };
       }
-      slots.forEach((ids, slot) => store.set(slot, ids.map(id => byId.get(id)!)));
+      slotIds.forEach((ids, slot) => store.set(slot, ids.map(id => byId.get(id)!)));
       return { count: nodes.length, state: finish(requests[scope]), hint: null, fallback: false };
     },
   });

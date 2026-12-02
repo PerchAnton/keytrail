@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { existsSync } from 'node:fs';
@@ -18,7 +18,7 @@ const pkg = JSON.parse(await readFile('package.json', 'utf8'));
 // Development always tests the real archive and both clean consumers. Final
 // evidence is an additional, explicit gate; a development result cannot certify it.
 if (mode === 'release') await requireReleaseEvidence();
-const run = (command, args, cwd) => execFileSync(command, args, { cwd, env: process.env, encoding: 'utf8', timeout: 120000 });
+const run = (command, args, cwd, env = process.env) => execFileSync(command, args, { cwd, env, encoding: 'utf8', timeout: 120000 });
 // A container checkout and /tmp may otherwise select different filesystem-local stores.
 const storeDirectory = dirname(run('pnpm', ['store', 'path'], root).trim());
 run('pnpm', ['pack', '--pack-destination', 'artifacts'], root);
@@ -76,7 +76,12 @@ declare const form:FormErrorsContract; void assertFormErrorsJourney(page,info,fo
     '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext',
     'example/profile.journey.spec.ts', 'example/tabs.journey.spec.ts', 'example/form-errors.journey.spec.ts',
     'example/playwright.config.ts', 'example/playwright.guard.config.ts'], consumer);
-  const output = run('pnpm', ['exec', 'playwright', 'test', '--config', 'example/playwright.config.ts'], consumer);
+  // Write the reporter output outside the disposable consumer, even on failure.
+  // The JSON reporter includes the journey-result attachment and its gap intervals.
+  const vanillaReport = join(root, 'artifacts/consumers/vanilla/results.json');
+  await mkdir(dirname(vanillaReport), { recursive: true });
+  const output = run('pnpm', ['exec', 'playwright', 'test', '--config', 'example/playwright.config.ts',
+    '--reporter=list,json'], consumer, { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: vanillaReport });
   assert.match(output, /6 passed/);
   const guarded = run('pnpm', ['exec', 'playwright', 'test', '--config', 'example/playwright.guard.config.ts'], consumer);
   assert.match(guarded, /3 passed/);

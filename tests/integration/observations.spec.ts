@@ -134,7 +134,11 @@ test(`grouped ${label} reads resolve targets and roles in one fresh request`, as
   const prototype = Object.getPrototypeOf(contract.tablist.locator) as Locator, original = prototype.evaluateAll;
   let calls = 0;
   prototype.evaluateAll = (async function (this: Locator, ...args: Parameters<typeof original>) {
-    calls++; return original.apply(this, args);
+    calls++;
+    if (args[1] && !('slot' in (args[1] as object))) {
+      expect(Object.keys(args[1] as object).sort()).toEqual(['scope', 'store']);
+    }
+    return original.apply(this, args);
   }) as typeof original;
   try {
     const first = await driver.snapshot(scope); calls = 0;
@@ -183,7 +187,7 @@ test(`grouped ${label} reads reject mutations between resolution and the atomic 
   try {
     await driver.snapshot(scope); await driver.snapshot(scope);
     prototype.evaluateAll = (async function (this: Locator, ...args: Parameters<typeof original>) {
-      if (!injected && args[1] && 'slots' in (args[1] as object)) {
+      if (!injected && args[1] && !('slot' in (args[1] as object))) {
         injected = true;
         const wrapper = new Function('nodes', 'arg', `nodes.find(node => node.id === 'tab-0').setAttribute('role', 'button');
           return (${args[0].toString()})(nodes, arg);`);

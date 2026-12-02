@@ -24,7 +24,7 @@ export class Driver {
   private interrupted: MessageCode | undefined;
   private actions = 0;
   private observationStore: JSHandle<ReturnType<typeof createObservationStore>> | undefined;
-  private observationBatches: Record<'complete' | 'interaction', { locator: Locator; slots: string[][] } | null | undefined> = { complete: undefined, interaction: undefined };
+  private observationBatches: Record<'complete' | 'interaction', Locator | null | undefined> = { complete: undefined, interaction: undefined };
   private dismissals: Promise<unknown>[] = [];
   private fragmentNavigation: { base: string } | undefined;
   readonly steps: StepResult[] = [];
@@ -132,7 +132,7 @@ export class Driver {
             let result: ReturnType<ReturnType<typeof createObservationStore>['register']>;
             try {
               result = slot === -1 && batch
-                ? await locator.evaluateAll((nodes, { store, slots, scope }) => store.registerBatch(nodes, slots, scope), { store, slots: batch.slots, scope })
+                ? await locator.evaluateAll((nodes, { store, scope }) => store.registerBatch(nodes, scope), { store, scope })
                 : await locator.evaluateAll((nodes, { store, slot, scope }) => store.register(nodes, slot, scope), { store, slot, scope });
             } catch (error) {
               this.guard();
@@ -154,7 +154,7 @@ export class Driver {
             if (result.status === 'rejected') throw result.reason;
             return result.value;
           };
-          const queries = batch ? [{ locator: batch.locator, slot: -1 }] : [
+          const queries = batch ? [{ locator: batch, slot: -1 }] : [
             ...this.targets.map((target, slot) => ({ locator: target.locator, slot })),
             ...plans[scope].locators.map((locator, index) => ({ locator, slot: this.targets.length + index }))];
           // Start transport work from a short stack. Playwright captures and maps
@@ -219,7 +219,7 @@ export class Driver {
       const match = hints[slot]!.length === 1 ? locator : locator.and(this.page.locator(`[id="${id}"]`));
       guarded.push(this.page.locator('html').filter({ hasNot: match }));
     }
-    return { slots: hints, locator: guarded.reduce((union, locator) => union.or(locator)) };
+    return guarded.reduce((union, locator) => union.or(locator));
   }
   async press(key: PressKey, target: Target | null, requireInside = false,
     inspectBefore?: (state: Snapshot) => void): Promise<Snapshot> {
