@@ -130,6 +130,23 @@ and let `JourneyAssertionError` fail application tests. Do not catch and ignore 
 The [standalone example](https://github.com/PerchAnton/keytrail/tree/v1.0.0/examples/vanilla) provides the actual HTML and configuration;
 `/profile` above is an application route, not a service supplied by this package.
 
+### Run the dialog contract in an existing Chromium browser
+
+For a dedicated test browser, connect with
+`chromium.connectOverCDP(process.env.TEST_BROWSER_CDP)`. Create a fresh context,
+load your synthetic fixture in a new page, and call `page.bringToFront()` before
+the keyboard journey. Close your test context and disconnect the client when the
+run finishes. Keep the endpoint in your test environment's secret configuration.
+
+One verification used KeyTrail 1.0.0, Playwright Test 1.64.1 and a dedicated
+[Cloudbrowser virtual browser](https://cloudbrowser.tv/virtual-browser) running
+Chrome 158.0.8127.88. With `scenarioTimeoutMs: 60_000` inside a 75-second
+Playwright test, the corrected dialog passed all 18 checks. The intentionally
+broken version reported `D03.initial` with `FOCUS_MISMATCH`. The corrected
+fixture reached `D06.closed` with `SCENARIO_TIMEOUT` at the default 30-second
+budget. Set an overall budget for the complete journey and retain the default
+per-action timeout for this example.
+
 ## Test a tab list
 
 `assertTabsJourney` checks horizontal/vertical arrow navigation, wraparound, automatic
