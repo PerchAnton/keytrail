@@ -130,6 +130,50 @@ and let `JourneyAssertionError` fail application tests. Do not catch and ignore 
 The [standalone example](https://github.com/PerchAnton/keytrail/tree/v1.0.0/examples/vanilla) provides the actual HTML and configuration;
 `/profile` above is an application route, not a service supplied by this package.
 
+### Run the dialog check in an attached Chromium browser
+
+Use a dedicated Chromium session that supports new browser contexts over CDP.
+Keep the endpoint in a secret environment variable and set `PROFILE_URL` to an
+absolute URL for your test fixture. Run one focus journey at a time. Another
+tab taking focus can change the result.
+
+```js
+import { chromium, test } from '@playwright/test';
+import { assertDialogJourney } from 'keytrail';
+
+test('profile dialog over CDP', async ({}, testInfo) => {
+  test.setTimeout(75_000);
+  const client = await chromium.connectOverCDP(process.env.CDP_ENDPOINT);
+  try {
+    const context = await client.newContext();
+    try {
+      const page = await context.newPage();
+      await page.goto(process.env.PROFILE_URL);
+      await page.bringToFront();
+      const trigger = { id: 'open-profile', locator: page.getByRole('button', { name: 'Edit profile' }) };
+      const name = { id: 'display-name', locator: page.getByLabel('Display name') };
+      const close = { id: 'close-profile', locator: page.getByRole('button', { name: 'Close' }) };
+      await assertDialogJourney(page, testInfo, {
+        id: 'profile-dialog', trigger,
+        dialog: { id: 'profile', locator: page.getByRole('dialog') },
+        openKey: 'Enter', initialFocus: name, tabOrder: [name, close],
+        closeKey: 'Escape', returnFocus: trigger, scenarioTimeoutMs: 60_000,
+      });
+    } finally {
+      await context.close();
+    }
+  } finally {
+    await client.close();
+  }
+});
+```
+
+The 75-second test budget leaves 15 seconds outside the 60-second journey for
+connection, setup and cleanup. Each action keeps its default 2-second limit.
+Closing the context removes only the pages created in it. Closing the connected
+client disconnects Playwright. Leave existing contexts and tabs to their owner.
+Measure latency in your own environment before adjusting these budgets.
+
 ## Test a tab list
 
 `assertTabsJourney` checks horizontal/vertical arrow navigation, wraparound, automatic
